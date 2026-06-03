@@ -1,0 +1,40 @@
+{
+  "context_rules": [
+    {
+      "context": "pe_imports",
+      "keywords": ["import", "dll", "loadlibrary", "getprocaddress", "kernel32", "ntdll", "advapi32"],
+      "sigma_field": "ImageLoaded",
+      "logsource": {"category": "image_load", "product": "windows"}
+    },
+    {
+      "context": "registry",
+      "keywords": ["hkey_", "registry", "regkey", "currentversion\\run", "software\\microsoft"],
+      "sigma_field": "TargetObject",
+      "logsource": {"category": "registry_event", "product": "windows"}
+    },
+    {
+      "context": "network",
+      "keywords": ["http", "https", "user-agent", "host:", "get /", "post /", "connect", "socket"],
+      "sigma_field": "DestinationHostname",
+      "logsource": {"category": "proxy"}
+    },
+    {
+      "context": "file_system",
+      "keywords": ["\\appdata\\", "\\temp\\", "\\programdata\\", ".exe", ".dll", ".bat", ".ps1", ".vbs"],
+      "sigma_field": "TargetFilename",
+      "logsource": {"category": "file_event", "product": "windows"}
+    },
+    {
+      "context": "process",
+      "keywords": ["cmd.exe", "powershell", "wscript", "cscript", "mshta", "regsvr32", "rundll32", "certutil"],
+      "sigma_field": "CommandLine",
+      "logsource": {"category": "process_creation", "product": "windows"}
+    },
+    {
+      "context": "dns",
+      "keywords": ["dns", "nslookup", "resolve", "dnsapi"],
+      "sigma_field": "QueryName",
+      "logsource": {"category": "dns_query", "product": "windows"}
+    }
+  ]
+}

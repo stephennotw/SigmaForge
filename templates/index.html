@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SigmaForge — Universal Detection Rule Converter</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/codemirror.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/theme/dracula.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <header class="header">
+        <div class="header-left">
+            <div class="logo">
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                    <rect width="28" height="28" rx="6" fill="#6366f1"/>
+                    <path d="M8 10L14 7L20 10V18L14 21L8 18V10Z" stroke="white" stroke-width="1.5" fill="none"/>
+                    <path d="M14 7V21" stroke="white" stroke-width="1.5"/>
+                    <path d="M8 10L20 18" stroke="white" stroke-width="1" opacity="0.5"/>
+                    <path d="M20 10L8 18" stroke="white" stroke-width="1" opacity="0.5"/>
+                </svg>
+                <h1>SigmaForge</h1>
+            </div>
+            <span class="tagline">Universal Detection Rule Converter</span>
+        </div>
+        <nav class="header-nav">
+            <a href="/" class="nav-link active">Convert</a>
+            <a href="/batch" class="nav-link">Batch</a>
+            <a href="https://github.com/stephennotw/sigmaforge" target="_blank" class="nav-link">GitHub</a>
+        </nav>
+    </header>
+
+    <main class="main">
+        <!-- Conversion Controls -->
+        <div class="controls-bar">
+            <div class="format-selector">
+                <label>From</label>
+                <select id="sourceFormat">
+                    <option value="yara">YARA</option>
+                    <option value="sigma">Sigma</option>
+                    <option value="suricata">Suricata</option>
+                </select>
+            </div>
+
+            <button id="swapBtn" class="swap-btn" title="Swap formats">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                    <path d="M6 4L2 8L6 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M14 16L18 12L14 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M2 8H14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                    <path d="M6 12H18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+            </button>
+
+            <div class="format-selector">
+                <label>To</label>
+                <select id="targetFormat">
+                    <option value="sigma">Sigma</option>
+                    <option value="yara">YARA</option>
+                    <option value="suricata">Suricata</option>
+                </select>
+            </div>
+
+            <button id="convertBtn" class="convert-btn">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                    <path d="M2 8H14M10 4L14 8L10 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                Convert
+            </button>
+        </div>
+
+        <!-- SIEM Backend Checkboxes -->
+        <div class="backends-bar">
+            <span class="backends-label">SIEM Backends:</span>
+            <label class="backend-check"><input type="checkbox" value="elastic" checked> Elastic</label>
+            <label class="backend-check"><input type="checkbox" value="splunk" checked> Splunk</label>
+            <label class="backend-check"><input type="checkbox" value="defender" checked> Defender KQL</label>
+            <label class="backend-check"><input type="checkbox" value="sentinelone"> SentinelOne</label>
+            <label class="backend-check"><input type="checkbox" value="qradar"> QRadar</label>
+            <label class="backend-check auto-tag"><input type="checkbox" id="autoTag" checked> Auto ATT&CK Tag</label>
+        </div>
+
+        <!-- Editor Panels -->
+        <div class="editor-grid">
+            <div class="editor-panel">
+                <div class="panel-header">
+                    <span class="panel-title" id="sourceLabel">YARA Rule</span>
+                    <div class="panel-actions">
+                        <button class="icon-btn" id="pasteBtn" title="Paste from clipboard">Paste</button>
+                        <button class="icon-btn" id="clearBtn" title="Clear editor">Clear</button>
+                        <button class="icon-btn" id="loadSampleBtn" title="Load sample rule">Sample</button>
+                    </div>
+                </div>
+                <div id="sourceEditor" class="editor-container"></div>
+            </div>
+
+            <div class="editor-panel">
+                <div class="panel-header">
+                    <span class="panel-title" id="targetLabel">Sigma Rule</span>
+                    <div class="panel-actions">
+                        <button class="icon-btn" id="copyResultBtn" title="Copy to clipboard">Copy</button>
+                        <button class="icon-btn" id="downloadBtn" title="Download rule">Download</button>
+                    </div>
+                </div>
+                <div id="targetEditor" class="editor-container"></div>
+            </div>
+        </div>
+
+        <!-- Results Section -->
+        <div id="resultsSection" class="results-section" style="display:none;">
+            <!-- Warnings -->
+            <div id="warningsPanel" class="info-panel warnings" style="display:none;">
+                <h3>Warnings</h3>
+                <ul id="warningsList"></ul>
+            </div>
+
+            <!-- Validation -->
+            <div id="validationPanel" class="info-panel validation" style="display:none;">
+                <h3>Sigma Validation</h3>
+                <ul id="validationList"></ul>
+            </div>
+
+            <!-- ATT&CK Tags -->
+            <div id="attackPanel" class="info-panel attack" style="display:none;">
+                <h3>MITRE ATT&CK Techniques</h3>
+                <div id="attackTags" class="attack-tags"></div>
+            </div>
+
+            <!-- Backend Queries -->
+            <div id="backendPanel" class="info-panel backends" style="display:none;">
+                <h3>SIEM Backend Queries</h3>
+                <div id="backendTabs" class="backend-tabs"></div>
+                <div id="backendContent" class="backend-content"></div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <p>SigmaForge &mdash; No AI required. Pure deterministic rule conversion.</p>
+    </footer>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/codemirror.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/mode/yaml/yaml.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/mode/javascript/javascript.min.js"></script>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

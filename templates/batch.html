@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SigmaForge — Batch Conversion</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <header class="header">
+        <div class="header-left">
+            <div class="logo">
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                    <rect width="28" height="28" rx="6" fill="#6366f1"/>
+                    <path d="M8 10L14 7L20 10V18L14 21L8 18V10Z" stroke="white" stroke-width="1.5" fill="none"/>
+                    <path d="M14 7V21" stroke="white" stroke-width="1.5"/>
+                    <path d="M8 10L20 18" stroke="white" stroke-width="1" opacity="0.5"/>
+                    <path d="M20 10L8 18" stroke="white" stroke-width="1" opacity="0.5"/>
+                </svg>
+                <h1>SigmaForge</h1>
+            </div>
+            <span class="tagline">Batch Conversion</span>
+        </div>
+        <nav class="header-nav">
+            <a href="/" class="nav-link">Convert</a>
+            <a href="/batch" class="nav-link active">Batch</a>
+            <a href="https://github.com/stephennotw/sigmaforge" target="_blank" class="nav-link">GitHub</a>
+        </nav>
+    </header>
+
+    <main class="main">
+        <div class="batch-controls">
+            <div class="format-selector">
+                <label>From</label>
+                <select id="batchSource">
+                    <option value="yara">YARA</option>
+                    <option value="sigma">Sigma</option>
+                    <option value="suricata">Suricata</option>
+                </select>
+            </div>
+            <div class="format-selector">
+                <label>To</label>
+                <select id="batchTarget">
+                    <option value="sigma">Sigma</option>
+                    <option value="yara">YARA</option>
+                    <option value="suricata">Suricata</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="dropzone" id="dropzone">
+            <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+                <path d="M24 32V16M24 16L18 22M24 16L30 22" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M8 32V36C8 38.2091 9.79086 40 12 40H36C38.2091 40 40 38.2091 40 36V32" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <p>Drag & drop rule files here, or <label for="fileInput" class="file-label">browse</label></p>
+            <input type="file" id="fileInput" multiple accept=".yar,.yara,.yml,.yaml,.rules,.txt" style="display:none">
+            <span class="drop-hint">Supports .yar, .yml, .yaml, .rules files</span>
+        </div>
+
+        <div id="batchResults" class="batch-results" style="display:none;">
+            <div class="batch-header">
+                <h3>Conversion Results</h3>
+                <div class="batch-stats">
+                    <span id="batchSuccess" class="stat success">0 succeeded</span>
+                    <span id="batchFailed" class="stat failed">0 failed</span>
+                </div>
+                <button id="downloadAllBtn" class="convert-btn">Download All (.zip)</button>
+            </div>
+            <div id="batchTable" class="batch-table"></div>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <p>SigmaForge &mdash; No AI required. Pure deterministic rule conversion.</p>
+    </footer>
+
+    <script src="/static/js/batch.js"></script>
+</body>
+</html>
