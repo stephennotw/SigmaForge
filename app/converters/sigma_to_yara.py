@@ -1,6 +1,7 @@
 """Sigma to YARA conversion — behavioral log rules to file-based signatures."""
 
 from ..parsers.sigma_parser import SigmaParser, SigmaRule
+from ._common import flatten_sigma_patterns
 
 
 class SigmaToYaraConverter:
@@ -24,26 +25,11 @@ class SigmaToYaraConverter:
         for key, value in detection.items():
             if key == "condition":
                 continue
-            if isinstance(value, dict):
-                for field_name, patterns in value.items():
-                    base_field = field_name.split("|")[0]
-                    if isinstance(patterns, list):
-                        for pat in patterns:
-                            sname = f"$s{idx}"
-                            strings_block.append(f'        {sname} = "{self._escape_yara(str(pat))}"')
-                            string_names.append(sname)
-                            idx += 1
-                    elif isinstance(patterns, str):
-                        sname = f"$s{idx}"
-                        strings_block.append(f'        {sname} = "{self._escape_yara(patterns)}"')
-                        string_names.append(sname)
-                        idx += 1
-            elif isinstance(value, list):
-                for item in value:
-                    sname = f"$s{idx}"
-                    strings_block.append(f'        {sname} = "{self._escape_yara(str(item))}"')
-                    string_names.append(sname)
-                    idx += 1
+            for pat in flatten_sigma_patterns(value):
+                sname = f"$s{idx}"
+                strings_block.append(f'        {sname} = "{self._escape_yara(pat)}"')
+                string_names.append(sname)
+                idx += 1
 
         if not strings_block:
             warnings.append("No string patterns extracted from Sigma detection block")

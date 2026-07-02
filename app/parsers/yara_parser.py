@@ -40,8 +40,6 @@ class YaraParser:
         rule.tags = entry.get("tags", [])
         rule.condition = self._extract_condition(entry)
 
-        for key, val in entry.get("metadata", [{}])[0].items() if entry.get("metadata") else []:
-            pass
         if entry.get("metadata"):
             for meta_item in entry["metadata"]:
                 for k, v in meta_item.items():

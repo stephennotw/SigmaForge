@@ -1,6 +1,11 @@
 """Splunk SPL query backend."""
 
 from ..parsers.sigma_parser import SigmaRule
+from ._common import expand_detection_value, extract_field_names
+
+# Sigma's field-less "keyword list" detection form has no field to search —
+# _raw is Splunk's built-in field holding the full raw event text.
+DEFAULT_FIELD = "_raw"
 
 
 class SplunkBackend:
@@ -15,20 +20,9 @@ class SplunkBackend:
         for key, value in detection.items():
             if key == "condition":
                 continue
-            if isinstance(value, dict):
-                for field_name, patterns in value.items():
-                    base_field = field_name.split("|")[0]
-                    modifier = ""
-                    if "|" in field_name:
-                        modifier = field_name.split("|", 1)[1]
-
-                    if isinstance(patterns, list):
-                        clauses = [self._make_clause(base_field, modifier, str(p)) for p in patterns]
-                        search_parts.append("(" + " OR ".join(clauses) + ")")
-                    elif isinstance(patterns, str):
-                        search_parts.append(self._make_clause(base_field, modifier, patterns))
-                    elif isinstance(patterns, (int, float)):
-                        search_parts.append(f"{base_field}={patterns}")
+            clause = expand_detection_value(value, self._make_clause, DEFAULT_FIELD, " ", " OR ")
+            if clause:
+                search_parts.append(clause)
 
         if not search_parts:
             return "| // No query generated"
@@ -37,7 +31,10 @@ class SplunkBackend:
         query += f'\n| table _time, host, {", ".join(self._get_fields(detection))}'
         return query
 
-    def _make_clause(self, field: str, modifier: str, value: str) -> str:
+    def _make_clause(self, field: str, modifier: str, value) -> str:
+        if isinstance(value, (int, float)) and not modifier:
+            return f"{field}={value}"
+        value = str(value)
         if modifier == "contains":
             return f'{field}="*{value}*"'
         elif modifier == "startswith":
@@ -67,7 +64,5 @@ class SplunkBackend:
         for key, value in detection.items():
             if key == "condition":
                 continue
-            if isinstance(value, dict):
-                for field_name in value.keys():
-                    fields.add(field_name.split("|")[0])
+            fields.update(extract_field_names(value))
         return sorted(fields) if fields else ["source", "dest"]

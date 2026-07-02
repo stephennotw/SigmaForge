@@ -1,6 +1,7 @@
 """Sigma to Suricata rule conversion."""
 
 from ..parsers.sigma_parser import SigmaParser, SigmaRule
+from ._common import flatten_sigma_patterns
 
 
 NETWORK_CATEGORIES = {"proxy", "firewall", "dns", "webserver", "dns_query", "network_connection"}
@@ -33,16 +34,7 @@ class SigmaToSuricataConverter:
         for key, value in detection.items():
             if key == "condition":
                 continue
-            if isinstance(value, dict):
-                for field_name, patterns in value.items():
-                    if isinstance(patterns, list):
-                        for p in patterns:
-                            content_parts.append(str(p))
-                    elif isinstance(patterns, str):
-                        content_parts.append(patterns)
-            elif isinstance(value, list):
-                for item in value:
-                    content_parts.append(str(item))
+            content_parts.extend(flatten_sigma_patterns(value))
 
         if not content_parts:
             return "# No content patterns to convert", warnings
