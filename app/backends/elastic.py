@@ -1,6 +1,11 @@
 """Elasticsearch / Kibana query backend."""
 
 from ..parsers.sigma_parser import SigmaRule
+from ._common import expand_detection_value
+
+# Sigma's field-less "keyword list" detection form has no field to search —
+# "message" is the conventional ECS field holding free-text log content.
+DEFAULT_FIELD = "message"
 
 
 class ElasticBackend:
@@ -14,31 +19,16 @@ class ElasticBackend:
         for key, value in detection.items():
             if key == "condition":
                 continue
-            if isinstance(value, dict):
-                field_parts = []
-                for field_name, patterns in value.items():
-                    base_field = field_name.split("|")[0]
-                    modifier = ""
-                    if "|" in field_name:
-                        modifier = field_name.split("|", 1)[1]
-
-                    if isinstance(patterns, list):
-                        clauses = []
-                        for p in patterns:
-                            clauses.append(self._make_clause(base_field, modifier, str(p)))
-                        field_parts.append("(" + " OR ".join(clauses) + ")")
-                    elif isinstance(patterns, str):
-                        field_parts.append(self._make_clause(base_field, modifier, patterns))
-                    elif isinstance(patterns, (int, float)):
-                        field_parts.append(f"{base_field}:{patterns}")
-
-                condition = detection.get("condition", "selection")
-                joiner = " AND " if "all of" in condition else " AND "
-                parts.append(joiner.join(field_parts))
+            clause = expand_detection_value(value, self._make_clause, DEFAULT_FIELD, " AND ", " OR ")
+            if clause:
+                parts.append(clause)
 
         return " AND ".join(parts) if parts else "// No query generated"
 
-    def _make_clause(self, field: str, modifier: str, value: str) -> str:
+    def _make_clause(self, field: str, modifier: str, value) -> str:
+        if isinstance(value, (int, float)) and not modifier:
+            return f"{field}:{value}"
+        value = str(value)
         if modifier == "contains":
             return f'{field}:*{self._escape(value)}*'
         elif modifier == "startswith":

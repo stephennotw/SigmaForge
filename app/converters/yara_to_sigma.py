@@ -1,5 +1,7 @@
 """YARA to Sigma conversion with field-aware mapping."""
 
+import json
+import os
 import uuid
 from datetime import date
 
@@ -7,8 +9,10 @@ from ..parsers.yara_parser import YaraParser, YaraRule, YaraString
 from ..parsers.sigma_parser import SigmaRule
 
 
-# Context-aware field mapping: analyze YARA rule content to pick Sigma fields
-FIELD_CONTEXT_MAP = {
+# Built-in context-aware field mapping: analyze YARA rule content to pick Sigma
+# fields. Kept as a fallback if mappings/field_mappings.json is unavailable
+# (e.g. the app is installed as a package without the repo's data files).
+_DEFAULT_FIELD_CONTEXT_MAP = {
     "pe_imports": {
         "keywords": ["import", "dll", "loadlibrary", "getprocaddress", "kernel32", "ntdll", "advapi32"],
         "sigma_field": "ImageLoaded",
@@ -40,6 +44,31 @@ FIELD_CONTEXT_MAP = {
         "logsource": {"category": "dns_query", "product": "windows"},
     },
 }
+
+_MAPPINGS_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "mappings", "field_mappings.json")
+
+
+def _load_field_context_map(path: str = _MAPPINGS_PATH) -> dict:
+    """Load context rules from mappings/field_mappings.json, falling back to
+    the built-in defaults if the file is missing or malformed."""
+    if os.path.exists(path):
+        try:
+            with open(path, "r") as f:
+                data = json.load(f)
+            return {
+                rule["context"]: {
+                    "keywords": rule["keywords"],
+                    "sigma_field": rule["sigma_field"],
+                    "logsource": rule["logsource"],
+                }
+                for rule in data.get("context_rules", [])
+            }
+        except (json.JSONDecodeError, KeyError, OSError):
+            pass
+    return dict(_DEFAULT_FIELD_CONTEXT_MAP)
+
+
+FIELD_CONTEXT_MAP = _load_field_context_map()
 
 DEFAULT_LOGSOURCE = {"category": "process_creation", "product": "windows"}
 DEFAULT_FIELD = "CommandLine"

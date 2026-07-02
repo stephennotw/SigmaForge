@@ -1,6 +1,11 @@
 """Microsoft Defender / Sentinel KQL query backend."""
 
 from ..parsers.sigma_parser import SigmaRule
+from ._common import expand_detection_value, extract_field_names
+
+# Sentinel value for Sigma's field-less "keyword list" detection form, where
+# KQL's "has" operator searches every column of the row.
+DEFAULT_FIELD = "*"
 
 
 SIGMA_TO_KQL_TABLE = {
@@ -45,19 +50,9 @@ class DefenderBackend:
         for key, value in detection.items():
             if key == "condition":
                 continue
-            if isinstance(value, dict):
-                for field_name, patterns in value.items():
-                    base_field = field_name.split("|")[0]
-                    modifier = field_name.split("|", 1)[1] if "|" in field_name else ""
-                    kql_field = SIGMA_TO_KQL_FIELD.get(base_field, base_field)
-
-                    if isinstance(patterns, list):
-                        clauses = [self._make_clause(kql_field, modifier, str(p)) for p in patterns]
-                        where_parts.append("(" + " or ".join(clauses) + ")")
-                    elif isinstance(patterns, str):
-                        where_parts.append(self._make_clause(kql_field, modifier, patterns))
-                    elif isinstance(patterns, (int, float)):
-                        where_parts.append(f"{kql_field} == {patterns}")
+            clause = expand_detection_value(value, self._make_clause, DEFAULT_FIELD, " and ", " or ")
+            if clause:
+                where_parts.append(clause)
 
         if not where_parts:
             return "// No query generated"
@@ -66,27 +61,30 @@ class DefenderBackend:
         query += f"\n| project Timestamp, DeviceName, {', '.join(self._get_kql_fields(detection))}"
         return query
 
-    def _make_clause(self, field: str, modifier: str, value: str) -> str:
-        escaped = value.replace("'", "\\'")
+    def _make_clause(self, field: str, modifier: str, value) -> str:
+        kql_field = field if field == DEFAULT_FIELD else SIGMA_TO_KQL_FIELD.get(field, field)
+        if kql_field == DEFAULT_FIELD:
+            escaped = str(value).replace("'", "\\'")
+            return f"{kql_field} has '{escaped}'"
+        if isinstance(value, (int, float)) and not modifier:
+            return f"{kql_field} == {value}"
+        escaped = str(value).replace("'", "\\'")
         if modifier == "contains":
-            return f"{field} contains '{escaped}'"
+            return f"{kql_field} contains '{escaped}'"
         elif modifier == "startswith":
-            return f"{field} startswith '{escaped}'"
+            return f"{kql_field} startswith '{escaped}'"
         elif modifier == "endswith":
-            return f"{field} endswith '{escaped}'"
+            return f"{kql_field} endswith '{escaped}'"
         elif modifier == "re":
-            return f"{field} matches regex '{escaped}'"
+            return f"{kql_field} matches regex '{escaped}'"
         else:
-            return f"{field} == '{escaped}'"
+            return f"{kql_field} == '{escaped}'"
 
     def _get_kql_fields(self, detection: dict) -> list:
         fields = set()
         for key, value in detection.items():
             if key == "condition":
                 continue
-            if isinstance(value, dict):
-                for field_name in value.keys():
-                    base = field_name.split("|")[0]
-                    kql = SIGMA_TO_KQL_FIELD.get(base, base)
-                    fields.add(kql)
+            for base in extract_field_names(value):
+                fields.add(SIGMA_TO_KQL_FIELD.get(base, base))
         return sorted(fields) if fields else ["ProcessCommandLine"]

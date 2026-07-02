@@ -1,7 +1,8 @@
 """Flask routes — web UI and REST API."""
 
 import io
-import json
+import logging
+import os
 import zipfile
 from flask import Blueprint, render_template, request, jsonify, send_file
 
@@ -15,6 +16,8 @@ from .converters import (
 from .backends import BACKENDS
 from .tagger import AttackMapper
 from .models import ConversionResult
+
+logger = logging.getLogger(__name__)
 
 main_bp = Blueprint("main", __name__)
 api_bp = Blueprint("api", __name__)
@@ -50,12 +53,26 @@ def batch():
 
 @api_bp.route("/convert", methods=["POST"])
 def convert():
-    data = request.get_json(force=True)
-    source_format = data.get("source_format", "").lower()
-    target_format = data.get("target_format", "").lower()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"success": False, "error": "Request body must be a JSON object"}), 400
+
+    source_format = data.get("source_format", "")
+    target_format = data.get("target_format", "")
     source_rule = data.get("source_rule", "")
     backends_requested = data.get("backends", [])
     auto_tag = data.get("auto_tag", True)
+
+    if not isinstance(source_format, str) or not isinstance(target_format, str) or not isinstance(source_rule, str):
+        return jsonify({
+            "success": False,
+            "error": "source_format, target_format, and source_rule must be strings",
+        }), 400
+    if not isinstance(backends_requested, list):
+        return jsonify({"success": False, "error": "backends must be a list"}), 400
+
+    source_format = source_format.lower()
+    target_format = target_format.lower()
 
     if not source_rule.strip():
         return jsonify(ConversionResult(
@@ -224,20 +241,30 @@ def batch_convert():
 
 @api_bp.route("/batch/download", methods=["POST"])
 def batch_download():
-    data = request.get_json(force=True)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+
     rules = data.get("rules", [])
     target_format = data.get("target_format", "sigma")
+    if not isinstance(rules, list) or not isinstance(target_format, str):
+        return jsonify({"error": "rules must be a list and target_format a string"}), 400
 
     ext_map = {"sigma": ".yml", "yara": ".yar", "suricata": ".rules"}
     ext = ext_map.get(target_format, ".txt")
 
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        for i, rule in enumerate(rules):
-            filename = rule.get("filename", f"rule_{i}{ext}")
-            if not filename.endswith(ext):
-                filename = filename.rsplit(".", 1)[0] + ext
-            zf.writestr(filename, rule.get("content", ""))
+    try:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            used_names = set()
+            for i, rule in enumerate(rules):
+                if not isinstance(rule, dict):
+                    return jsonify({"error": f"rules[{i}] must be an object"}), 400
+                filename = _safe_zip_filename(rule.get("filename"), f"rule_{i}{ext}", ext, used_names)
+                zf.writestr(filename, str(rule.get("content", "")))
+    except (OSError, zipfile.BadZipFile) as e:
+        logger.exception("Failed to build batch download ZIP")
+        return jsonify({"error": f"Failed to build archive: {e}"}), 500
 
     buf.seek(0)
     return send_file(
@@ -248,10 +275,31 @@ def batch_download():
     )
 
 
+def _safe_zip_filename(requested: object, fallback: str, ext: str, used_names: set) -> str:
+    """Sanitize a user-supplied ZIP entry name: strip any directory component
+    so a crafted filename (e.g. "../../evil.sh") can't escape the archive
+    (zip-slip), enforce the target extension, and de-duplicate collisions."""
+    name = requested if isinstance(requested, str) and requested.strip() else fallback
+    name = os.path.basename(name.replace("\\", "/")) or fallback
+    if not name.endswith(ext):
+        name = name.rsplit(".", 1)[0] + ext
+    base = name
+    counter = 1
+    while name in used_names:
+        name = f"{base.rsplit('.', 1)[0]}_{counter}{ext}"
+        counter += 1
+    used_names.add(name)
+    return name
+
+
 @api_bp.route("/validate", methods=["POST"])
 def validate():
-    data = request.get_json(force=True)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"valid": False, "errors": ["Request body must be a JSON object"]}), 400
     rule_text = data.get("rule", "")
+    if not isinstance(rule_text, str):
+        return jsonify({"valid": False, "errors": ["'rule' must be a string"]}), 400
     try:
         parsed = sigma_parser.parse(rule_text)
         errors = sigma_parser.validate(parsed)

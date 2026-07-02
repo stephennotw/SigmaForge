@@ -1,6 +1,11 @@
 """IBM QRadar AQL query backend."""
 
 from ..parsers.sigma_parser import SigmaRule
+from ._common import expand_detection_value
+
+# Sigma's field-less "keyword list" detection form has no field to search —
+# UTF8(payload) is QRadar's full raw event payload.
+DEFAULT_FIELD = "UTF8(payload)"
 
 
 QRADAR_FIELD_MAP = {
@@ -28,19 +33,9 @@ class QRadarBackend:
         for key, value in detection.items():
             if key == "condition":
                 continue
-            if isinstance(value, dict):
-                for field_name, patterns in value.items():
-                    base_field = field_name.split("|")[0]
-                    modifier = field_name.split("|", 1)[1] if "|" in field_name else ""
-                    qr_field = QRADAR_FIELD_MAP.get(base_field, f'"{base_field}"')
-
-                    if isinstance(patterns, list):
-                        clauses = [self._make_clause(qr_field, modifier, str(p)) for p in patterns]
-                        where_parts.append("(" + " OR ".join(clauses) + ")")
-                    elif isinstance(patterns, str):
-                        where_parts.append(self._make_clause(qr_field, modifier, patterns))
-                    elif isinstance(patterns, (int, float)):
-                        where_parts.append(f"{qr_field} = {patterns}")
+            clause = expand_detection_value(value, self._make_clause, DEFAULT_FIELD, " AND ", " OR ")
+            if clause:
+                where_parts.append(clause)
 
         if not where_parts:
             return "-- No query generated"
@@ -48,15 +43,18 @@ class QRadarBackend:
         where_clause = " AND ".join(where_parts)
         return f"SELECT * FROM events WHERE {where_clause} LAST 24 HOURS"
 
-    def _make_clause(self, field: str, modifier: str, value: str) -> str:
-        escaped = value.replace("'", "''")
+    def _make_clause(self, field: str, modifier: str, value) -> str:
+        qr_field = field if field == DEFAULT_FIELD else QRADAR_FIELD_MAP.get(field, f'"{field}"')
+        if isinstance(value, (int, float)) and not modifier:
+            return f"{qr_field} = {value}"
+        escaped = str(value).replace("'", "''")
         if modifier == "contains":
-            return f"{field} ILIKE '%{escaped}%'"
+            return f"{qr_field} ILIKE '%{escaped}%'"
         elif modifier == "startswith":
-            return f"{field} ILIKE '{escaped}%'"
+            return f"{qr_field} ILIKE '{escaped}%'"
         elif modifier == "endswith":
-            return f"{field} ILIKE '%{escaped}'"
+            return f"{qr_field} ILIKE '%{escaped}'"
         elif modifier == "re":
-            return f"{field} MATCHES '{escaped}'"
+            return f"{qr_field} MATCHES '{escaped}'"
         else:
-            return f"{field} = '{escaped}'"
+            return f"{qr_field} = '{escaped}'"
